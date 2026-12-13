@@ -1,0 +1,161 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  TENANT
+  LANDLORD
+  ADMIN
+}
+
+enum PropertyType {
+  APARTMENT
+  HOUSE
+  STUDIO
+  TOWNHOUSE
+  COMMERCIAL
+}
+
+enum ListingStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+  DRAFT
+}
+
+enum LeaseStatus {
+  PENDING
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PAID
+  OVERDUE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String
+  passwordHash String
+  role         Role     @default(TENANT)
+  companyName  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  properties Property[]          @relation("LandlordProperties")
+  leases     Lease[]             @relation("TenantLeases")
+  tickets    MaintenanceTicket[] @relation("TenantTickets")
+  invoices   Invoice[]           @relation("TenantInvoices")
+}
+
+model Property {
+  id            String        @id @default(cuid())
+  landlordId    String
+  landlord      User          @relation("LandlordProperties", fields: [landlordId], references: [id], onDelete: Cascade)
+  title         String
+  propertyType  PropertyType  @default(APARTMENT)
+  listingStatus ListingStatus @default(AVAILABLE)
+  address       String
+  city          String
+  bedrooms      Int           @default(1)
+  bathrooms     Int           @default(1)
+  areaSqFt      Int?
+  monthlyRent   Int
+  currency      String        @default("KES")
+  description   String        @db.Text
+  amenities     String        @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  leases  Lease[]
+  tickets MaintenanceTicket[]
+
+  @@index([landlordId])
+  @@index([listingStatus, propertyType])
+}
+
+model Lease {
+  id            String      @id @default(cuid())
+  propertyId    String
+  property      Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenantId      String
+  tenant        User        @relation("TenantLeases", fields: [tenantId], references: [id], onDelete: Cascade)
+  startDate     DateTime
+  endDate       DateTime
+  monthlyRent   Int
+  depositAmount Int
+  currency      String      @default("KES")
+  status        LeaseStatus @default(PENDING)
+  notes         String?     @db.Text
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  invoices Invoice[]
+
+  @@index([propertyId])
+  @@index([tenantId])
+}
+
+model MaintenanceTicket {
+  id              String         @id @default(cuid())
+  propertyId      String
+  property        Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenantId        String
+  tenant          User           @relation("TenantTickets", fields: [tenantId], references: [id], onDelete: Cascade)
+  title           String
+  description     String         @db.Text
+  priority        TicketPriority @default(MEDIUM)
+  status          TicketStatus   @default(OPEN)
+  resolutionNotes String?        @db.Text
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([propertyId])
+  @@index([tenantId])
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  leaseId       String
+  lease         Lease         @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  tenantId      String
+  tenant        User          @relation("TenantInvoices", fields: [tenantId], references: [id], onDelete: Cascade)
+  billingMonth  String
+  amount        Int
+  currency      String        @default("KES")
+  dueDate       DateTime
+  status        InvoiceStatus @default(UNPAID)
+  paidAt        DateTime?
+  paymentMethod String?
+  receiptNumber String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([leaseId, billingMonth])
+  @@index([tenantId])
+}
